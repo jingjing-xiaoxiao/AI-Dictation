@@ -1,0 +1,2052 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI播报听写助手（多用户版）</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.0.2/tesseract.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/docx/7.1.0/index.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4a6fa5;
+            --secondary-color: #6b8cbc;
+            --success-color: #28a745;
+            --danger-color: #dc3545;
+            --warning-color: #ffc107;
+            --info-color: #17a2b8;
+            --light-color: #f8f9fa;
+            --border-radius: 8px;
+        }
+        
+        body {
+            background-color: #f5f7fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #333;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            color: white;
+            padding: 1rem 0;
+            border-radius: 0 0 var(--border-radius) var(--border-radius);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1.5rem;
+        }
+        
+        .card {
+            border: none;
+            border-radius: var(--border-radius);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.05);
+            margin-bottom: 1.5rem;
+            transition: transform 0.2s;
+        }
+        
+        .card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.08);
+        }
+        
+        .card-header {
+            background-color: var(--light-color);
+            border-bottom: 1px solid #eee;
+            font-weight: 600;
+            padding: 1rem 1.25rem;
+        }
+        
+        .btn-primary {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            border-radius: var(--border-radius);
+            padding: 0.5rem 1.5rem;
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--secondary-color);
+            border-color: var(--secondary-color);
+        }
+        
+        .btn-user {
+            background-color: var(--info-color);
+            border-color: var(--info-color);
+            color: white;
+        }
+        
+        .btn-user:hover {
+            background-color: #138496;
+            border-color: #117a8b;
+        }
+        
+        .nav-tabs {
+            border-bottom: 2px solid #e9ecef;
+        }
+        
+        .nav-tabs .nav-link {
+            color: #6c757d;
+            border: none;
+            border-bottom: 3px solid transparent;
+            font-weight: 500;
+            padding: 0.75rem 1.5rem;
+        }
+        
+        .nav-tabs .nav-link.active {
+            color: var(--primary-color);
+            border-bottom: 3px solid var(--primary-color);
+            background-color: transparent;
+        }
+        
+        .dictation-list-item {
+            padding: 0.75rem;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .dictation-list-item:hover {
+            background-color: var(--light-color);
+        }
+        
+        .dictation-list-item.active {
+            background-color: rgba(74, 111, 165, 0.1);
+            border-left: 4px solid var(--primary-color);
+        }
+        
+        .user-list-item {
+            padding: 0.75rem;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        .user-list-item:hover {
+            background-color: rgba(23, 162, 184, 0.05);
+        }
+        
+        .user-list-item.active {
+            background-color: rgba(23, 162, 184, 0.1);
+            border-left: 4px solid var(--info-color);
+        }
+        
+        .dictation-list-item.multiselect {
+            background-color: rgba(40, 167, 69, 0.05);
+            border-left: 4px solid var(--success-color);
+        }
+        
+        .progress {
+            height: 10px;
+            border-radius: 5px;
+            margin-top: 0.5rem;
+        }
+        
+        .badge-category {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+            border-radius: 12px;
+        }
+        
+        .badge-chinese { background-color: var(--primary-color); color: white; }
+        .badge-english { background-color: var(--success-color); color: white; }
+        .badge-custom { background-color: #6c757d; color: white; }
+        .badge-user { background-color: var(--info-color); color: white; }
+        
+        #cameraPreview {
+            border-radius: var(--border-radius);
+            background-color: var(--light-color);
+            border: 2px dashed #dee2e6;
+            width: 100%;
+            height: 250px;
+        }
+        
+        .ocr-result {
+            background-color: var(--light-color);
+            border: 1px solid #dee2e6;
+            border-radius: var(--border-radius);
+            padding: 1rem;
+            min-height: 150px;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        
+        .error-word {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            margin: 0.25rem;
+            display: inline-block;
+        }
+        
+        .speed-slider, .interval-slider, .repeat-slider {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #dee2e6;
+            outline: none;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+        
+        .speed-slider:hover, .interval-slider:hover, .repeat-slider:hover {
+            opacity: 1;
+        }
+        
+        .speed-slider::-webkit-slider-thumb, .interval-slider::-webkit-slider-thumb, .repeat-slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary-color);
+            cursor: pointer;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 0.5rem;
+        }
+        
+        .status-recording {
+            background-color: var(--danger-color);
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .action-buttons .btn {
+            margin-right: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .current-word-display {
+            font-size: 2rem;
+            font-weight: 600;
+            text-align: center;
+            padding: 2rem 0;
+            color: var(--primary-color);
+        }
+        
+        .current-word-display.hidden {
+            visibility: hidden;
+            height: 0;
+            padding: 0;
+        }
+
+        .english-mode-selector {
+            background-color: rgba(74, 111, 165, 0.05);
+            padding: 1rem;
+            border-radius: var(--border-radius);
+            margin-bottom: 1rem;
+            border: 1px solid #eee;
+        }
+
+        /* 用户管理区域样式 */
+        .user-management-area {
+            background-color: rgba(23, 162, 184, 0.05);
+            padding: 1rem;
+            border-radius: var(--border-radius);
+            margin-bottom: 1rem;
+            border: 1px solid rgba(23, 162, 184, 0.1);
+        }
+        
+        .user-info-display {
+            font-size: 1.1rem;
+            font-weight: 500;
+            color: var(--info-color);
+            padding: 0.5rem 0;
+        }
+        
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--info-color), #5bc0de);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 0.75rem;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding-left: 1rem;
+                padding-right: 1rem;
+            }
+            
+            .header h1 {
+                font-size: 1.5rem;
+            }
+            
+            .action-buttons .btn {
+                width: 100%;
+                margin-right: 0;
+            }
+            
+            .user-management-area {
+                padding: 0.75rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <h1><i class="fas fa-volume-up"></i> AI播报听写助手（多用户版）</h1>
+                    <p class="lead mb-0">多用户支持/连续播报/双语切换/多列表联播</p>
+                </div>
+                <div class="d-none d-md-block">
+                    <div class="user-info-display" id="currentUserInfo">
+                        当前用户：默认用户
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 用户管理区域 -->
+        <div class="user-management-area">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <div class="d-flex align-items-center">
+                        <div class="user-avatar" id="currentUserAvatar">默</div>
+                        <div>
+                            <h5 class="mb-1" id="currentUserName">默认用户</h5>
+                            <p class="text-muted small mb-0" id="currentUserStats">共有0个列表，0个错误记录</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="d-flex gap-2 justify-content-md-end">
+                        <button class="btn btn-user" id="manageUsersBtn">
+                            <i class="fas fa-users"></i> 管理用户
+                        </button>
+                        <button class="btn btn-warning" id="switchUserBtn">
+                            <i class="fas fa-exchange-alt"></i> 切换用户
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- 左侧：用户列表和听写库管理 -->
+            <div class="col-lg-4">
+                <!-- 用户列表 -->
+                <div class="card d-none" id="userListCard">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>用户列表</span>
+                        <button class="btn btn-sm btn-success" id="addUserBtn">
+                            <i class="fas fa-user-plus"></i> 添加用户
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="userLists">
+                            <!-- 动态生成用户列表 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 听写库管理 -->
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span>听写库管理</span>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-success" id="multiSelectBtn">
+                                <i class="fas fa-check-double"></i> 多选模式
+                            </button>
+                            <button class="btn btn-sm btn-primary" id="newListBtn">
+                                <i class="fas fa-plus"></i> 新建列表
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="dictationLists">
+                            <!-- 动态生成列表 -->
+                        </div>
+                        <div id="selectedListsHint" class="p-2 text-success small d-none">
+                            <i class="fas fa-info-circle"></i> 已选择 <span id="selectedCount">0</span> 个列表，点击开始联播
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 错题本 -->
+                <div class="card">
+                    <div class="card-header">错题本</div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <h6>高频错误词汇</h6>
+                            <div id="errorWords">
+                                <span class="text-muted">暂无错误记录</span>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <h6>错误频率分布</h6>
+                            <div class="progress">
+                                <div class="progress-bar bg-danger" role="progressbar" id="highFreqProgress" style="width: 0%"></div>
+                                <div class="progress-bar bg-warning" role="progressbar" id="midFreqProgress" style="width: 0%"></div>
+                                <div class="progress-bar bg-success" role="progressbar" id="masteredProgress" style="width: 100%"></div>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            <span class="text-danger"><span id="highFreqText">0%</span> 高频错误</span> | 
+                            <span class="text-warning"><span id="midFreqText">0%</span> 中等错误</span> | 
+                            <span class="text-success"><span id="masteredText">100%</span> 已掌握</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧：功能控制区 -->
+            <div class="col-lg-8">
+                <ul class="nav nav-tabs" id="myTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="dictation-tab" data-bs-toggle="tab" data-bs-target="#dictation" type="button" role="tab">听写播报</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="camera-tab" data-bs-toggle="tab" data-bs-target="#camera" type="button" role="tab">拍照识字</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="edit-tab" data-bs-toggle="tab" data-bs-target="#edit" type="button" role="tab">列表编辑</button>
+                    </li>
+                </ul>
+                
+                <div class="tab-content mt-3" id="myTabContent">
+                    <!-- 听写播报标签页 -->
+                    <div class="tab-pane fade show active" id="dictation" role="tabpanel">
+                        <div class="card">
+                            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <span>当前列表：<strong id="currentListName">未选择列表</strong></span>
+                                <div class="d-flex gap-3">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="continuousMode" checked>
+                                        <label class="form-check-label" for="continuousMode">连续播报</label>
+                                    </div>
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="showContent" checked>
+                                        <label class="form-check-label" for="showContent">显示播报内容</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="english-mode-selector" id="englishModeSelector" style="display: none;">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                        <label class="form-label mb-0 fw-bold">英语播报模式：</label>
+                                        <div class="form-check form-check-inline">
+                                            <input class="form-check-input" type="radio" name="englishSpeakMode" id="speakEnglish" value="english" checked>
+                                            <label class="form-check-label" for="speakEnglish">读英文单词</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <input class="form-check-input" type="radio" name="englishSpeakMode" id="speakChinese" value="chinese">
+                                            <label class="form-check-label" for="speakChinese">读中文释义</label>
+                                        </div>
+                                        <div class="form-check form-check-inline">
+                                            <input class="form-check-input" type="radio" name="englishSpeakMode" id="speakBoth" value="both">
+                                            <label class="form-check-label" for="speakBoth">先英后中</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="current-word-display" id="currentWordDisplay">
+                                    请选择听写列表并点击开始
+                                </div>
+
+                                <div class="row mb-4">
+                                    <div class="col-md-4">
+                                        <label class="form-label">语速调节</label>
+                                        <input type="range" class="speed-slider" min="0.5" max="2" step="0.1" value="1" id="speedControl">
+                                        <div class="d-flex justify-content-between small text-muted">
+                                            <span>慢速</span>
+                                            <span id="speedValue">正常</span>
+                                            <span>快速</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">播报间隔 <span id="intervalValue">1 秒</span></label>
+                                        <input type="range" class="interval-slider" min="0" max="5" step="0.5" value="1" id="intervalControl">
+                                        <div class="d-flex justify-content-between small text-muted">
+                                            <span>无间隔</span>
+                                            <span>5秒间隔</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">重复次数 <span id="repeatValue">1 次</span></label>
+                                        <input type="range" class="repeat-slider" min="1" max="5" step="1" value="1" id="repeatControl">
+                                        <div class="d-flex justify-content-between small text-muted">
+                                            <span>1次</span>
+                                            <span>5次</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="row mb-4">
+                                    <div class="col-12">
+                                        <label class="form-label">播报进度</label>
+                                        <div class="progress">
+                                            <div class="progress-bar" role="progressbar" id="dictationProgress" style="width: 0%"></div>
+                                        </div>
+                                        <div class="small text-muted mt-1" id="progressText">0/0 词语</div>
+                                    </div>
+                                </div>
+                                
+                                <div class="action-buttons text-center">
+                                    <button class="btn btn-primary btn-lg" id="startBtn">
+                                        <i class="fas fa-play"></i> 开始播报
+                                    </button>
+                                    <button class="btn btn-secondary btn-lg" id="pauseBtn" disabled>
+                                        <i class="fas fa-pause"></i> 暂停播报
+                                    </button>
+                                    <button class="btn btn-info btn-lg" id="repeatBtn" disabled>
+                                        <i class="fas fa-redo"></i> 重复当前
+                                    </button>
+                                    <button class="btn btn-warning btn-lg" id="nextBtn" disabled>
+                                        <i class="fas fa-step-forward"></i> 下一个
+                                    </button>
+                                    <button class="btn btn-danger btn-lg" id="resetBtn">
+                                        <i class="fas fa-redo"></i> 重置播报
+                                    </button>
+                                </div>
+                                
+                                <div class="mt-4 text-center">
+                                    <span class="status-indicator bg-success" id="playStatus"></span>
+                                    <span id="statusText">准备就绪</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 拍照识字标签页 -->
+                    <div class="tab-pane fade" id="camera" role="tabpanel">
+                        <div class="card">
+                            <div class="card-header">拍照识别生成听写列表</div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">摄像头取景</label>
+                                            <video id="cameraPreview" width="100%" height="250" autoplay></video>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">识别语言选择</label>
+                                            <select class="form-select" id="ocrLangSelect">
+                                                <option value="chi_sim+eng">中文+英文</option>
+                                                <option value="chi_sim">仅中文</option>
+                                                <option value="eng">仅英文</option>
+                                            </select>
+                                        </div>
+                                        <div class="action-buttons">
+                                            <button class="btn btn-primary" id="captureBtn">
+                                                <i class="fas fa-camera"></i> 拍照识别
+                                            </button>
+                                            <button class="btn btn-secondary" id="stopCameraBtn">
+                                                <i class="fas fa-stop"></i> 关闭摄像头
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="mb-3">
+                                            <label class="form-label">识别结果</label>
+                                            <div class="ocr-result" id="ocrResult">
+                                                点击拍照按钮开始识别
+                                            </div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">生成列表名称</label>
+                                            <input type="text" class="form-control" id="ocrListName" placeholder="例如：三年级英语单词">
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">列表分类</label>
+                                            <select class="form-select" id="ocrListCategory">
+                                                <option value="chinese">语文</option>
+                                                <option value="english">英语</option>
+                                                <option value="custom">自定义</option>
+                                            </select>
+                                        </div>
+                                        <button class="btn btn-primary w-100" id="ocrSaveBtn" disabled>
+                                            <i class="fas fa-save"></i> 保存为听写列表
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 列表编辑标签页 -->
+                    <div class="tab-pane fade" id="edit" role="tabpanel">
+                        <div class="card">
+                            <div class="card-header">编辑听写列表</div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <label class="form-label">列表名称</label>
+                                    <input type="text" class="form-control" id="editListName" placeholder="输入列表名称">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">列表分类</label>
+                                    <select class="form-select" id="editListCategory">
+                                        <option value="chinese">语文</option>
+                                        <option value="english">英语</option>
+                                        <option value="custom">自定义</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">听写词语（英文 中文 配对，空格分隔，一行一个）</label>
+                                    <div class="form-text">示例：apple 苹果 banana 香蕉 orange 橙子</div>
+                                    <textarea class="form-control" id="editListContent" rows="8" placeholder="例如：apple 苹果 banana 香蕉 orange 橙子&#10;book 书 pen 笔 bag 包"></textarea>
+                                </div>
+                                <div class="action-buttons">
+                                    <button class="btn btn-primary" id="saveEditBtn">
+                                        <i class="fas fa-save"></i> 保存修改
+                                    </button>
+                                    <button class="btn btn-danger" id="deleteListBtn">
+                                        <i class="fas fa-trash"></i> 删除当前列表
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新建列表模态框 -->
+    <div class="modal fade" id="newListModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">新建听写列表</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">列表名称</label>
+                        <input type="text" class="form-control" id="modalListName" placeholder="例如：三年级语文生字">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">列表分类</label>
+                        <select class="form-select" id="modalListCategory">
+                            <option value="chinese">语文</option>
+                            <option value="english">英语</option>
+                            <option value="custom">自定义</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">听写词语（英语列表请按 英文 中文 配对）</label>
+                        <div class="form-text">示例：apple 苹果 banana 香蕉</div>
+                        <textarea class="form-control" id="modalListContent" rows="3" placeholder="例如：苹果 香蕉 橘子&#10;apple 苹果 banana 香蕉"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="modalConfirmBtn">创建列表</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 用户管理模态框 -->
+    <div class="modal fade" id="userManagementModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">用户管理</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">添加新用户</div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <label class="form-label">用户名</label>
+                                        <input type="text" class="form-control" id="newUserName" placeholder="输入用户名">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">用户备注</label>
+                                        <textarea class="form-control" id="newUserNotes" rows="2" placeholder="可选：用户备注信息"></textarea>
+                                    </div>
+                                    <button class="btn btn-success w-100" id="createUserBtn">
+                                        <i class="fas fa-user-plus"></i> 创建新用户
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">编辑当前用户</div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <label class="form-label">修改用户名</label>
+                                        <input type="text" class="form-control" id="editUserName" placeholder="输入新用户名">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">修改备注</label>
+                                        <textarea class="form-control" id="editUserNotes" rows="2" placeholder="用户备注信息"></textarea>
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button class="btn btn-primary flex-fill" id="updateUserBtn">
+                                            <i class="fas fa-save"></i> 更新用户信息
+                                        </button>
+                                        <button class="btn btn-danger flex-fill" id="deleteUserBtn">
+                                            <i class="fas fa-trash"></i> 删除当前用户
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i> 提示：每个用户的数据完全独立，包括听写列表和错题本记录。
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 切换用户模态框 -->
+    <div class="modal fade" id="switchUserModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">切换用户</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="list-group" id="switchUserList">
+                        <!-- 动态生成用户列表 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 数据存储
+        const appData = {
+            // 用户数据
+            users: JSON.parse(localStorage.getItem('dictationUsers')) || [
+                {
+                    id: 1,
+                    name: "默认用户",
+                    notes: "默认用户账户",
+                    avatarColor: "#17a2b8",
+                    createdAt: new Date().toISOString(),
+                    lastActive: new Date().toISOString()
+                }
+            ],
+            currentUserId: parseInt(localStorage.getItem('currentUserId')) || 1,
+            
+            // 用户特定数据
+            getUserDataKey: function(key) {
+                return `dictation_${key}_user_${this.currentUserId}`;
+            },
+            
+            getLists: function() {
+                const listsKey = this.getUserDataKey('lists');
+                const defaultLists = [
+                    {
+                        id: 1,
+                        name: "一年级语文上册生字",
+                        category: "chinese",
+                        words: ["苹果", "香蕉", "橘子", "葡萄", "西瓜", "桃子", "李子", "草莓", "樱桃", "菠萝"]
+                    },
+                    {
+                        id: 2,
+                        name: "小学英语基础词汇",
+                        category: "english",
+                        words: ["apple 苹果", "banana 香蕉", "orange 橙子", "grape 葡萄", "peach 桃子", "plum 李子", "strawberry 草莓", "cherry 樱桃"]
+                    }
+                ];
+                const stored = localStorage.getItem(listsKey);
+                return stored ? JSON.parse(stored) : defaultLists;
+            },
+            
+            setLists: function(lists) {
+                const listsKey = this.getUserDataKey('lists');
+                localStorage.setItem(listsKey, JSON.stringify(lists));
+            },
+            
+            getErrorWords: function() {
+                const errorsKey = this.getUserDataKey('errorWords');
+                return JSON.parse(localStorage.getItem(errorsKey)) || [];
+            },
+            
+            setErrorWords: function(errorWords) {
+                const errorsKey = this.getUserDataKey('errorWords');
+                localStorage.setItem(errorsKey, JSON.stringify(errorWords));
+            },
+            
+            // 播放控制数据
+            currentListId: null,
+            selectedListIds: [],
+            mergedWords: [],
+            currentGlobalIndex: 0,
+            isMultiSelectMode: false,
+            currentIndex: 0,
+            isPlaying: false,
+            speechRate: 1,
+            continuousMode: true,
+            intervalTime: 1,
+            repeatTimes: 1,
+            currentRepeatCount: 0,
+            isProcessing: false,
+            englishSpeakMode: "english",
+            showContent: true
+        };
+
+        // DOM元素引用
+        let elements = {};
+
+        // 语音合成
+        const synth = window.speechSynthesis;
+        let currentUtterance = null;
+        let isSpeakingSecondPart = false;
+
+        // 初始化
+        function init() {
+            // 初始化DOM元素引用
+            initElements();
+            
+            loadCurrentUserData();
+            renderUserLists();
+            updateCurrentUserDisplay();
+            renderDictationLists();
+            renderErrorWords();
+            calculateErrorFrequency();
+            bindEvents();
+            initCamera();
+            updateInterval();
+            updateRepeat();
+            updateSpeed();
+            updateButtonStates();
+            updateEnglishSpeakMode();
+            updateShowContent();
+        }
+
+        // 初始化DOM元素引用
+        function initElements() {
+            elements = {
+                // 用户相关
+                currentUserInfo: document.getElementById('currentUserInfo'),
+                currentUserAvatar: document.getElementById('currentUserAvatar'),
+                currentUserName: document.getElementById('currentUserName'),
+                currentUserStats: document.getElementById('currentUserStats'),
+                manageUsersBtn: document.getElementById('manageUsersBtn'),
+                switchUserBtn: document.getElementById('switchUserBtn'),
+                userListCard: document.getElementById('userListCard'),
+                addUserBtn: document.getElementById('addUserBtn'),
+                userLists: document.getElementById('userLists'),
+                
+                // 模态框相关
+                userManagementModal: document.getElementById('userManagementModal'),
+                switchUserModal: document.getElementById('switchUserModal'),
+                newUserName: document.getElementById('newUserName'),
+                newUserNotes: document.getElementById('newUserNotes'),
+                createUserBtn: document.getElementById('createUserBtn'),
+                editUserName: document.getElementById('editUserName'),
+                editUserNotes: document.getElementById('editUserNotes'),
+                updateUserBtn: document.getElementById('updateUserBtn'),
+                deleteUserBtn: document.getElementById('deleteUserBtn'),
+                switchUserList: document.getElementById('switchUserList'),
+                
+                // 原有元素
+                dictationLists: document.getElementById('dictationLists'),
+                currentListName: document.getElementById('currentListName'),
+                continuousMode: document.getElementById('continuousMode'),
+                speedControl: document.getElementById('speedControl'),
+                speedValue: document.getElementById('speedValue'),
+                intervalControl: document.getElementById('intervalControl'),
+                intervalValue: document.getElementById('intervalValue'),
+                repeatControl: document.getElementById('repeatControl'),
+                repeatValue: document.getElementById('repeatValue'),
+                currentWordDisplay: document.getElementById('currentWordDisplay'),
+                dictationProgress: document.getElementById('dictationProgress'),
+                progressText: document.getElementById('progressText'),
+                startBtn: document.getElementById('startBtn'),
+                pauseBtn: document.getElementById('pauseBtn'),
+                repeatBtn: document.getElementById('repeatBtn'),
+                nextBtn: document.getElementById('nextBtn'),
+                resetBtn: document.getElementById('resetBtn'),
+                playStatus: document.getElementById('playStatus'),
+                statusText: document.getElementById('statusText'),
+                errorWords: document.getElementById('errorWords'),
+                highFreqProgress: document.getElementById('highFreqProgress'),
+                midFreqProgress: document.getElementById('midFreqProgress'),
+                masteredProgress: document.getElementById('masteredProgress'),
+                highFreqText: document.getElementById('highFreqText'),
+                midFreqText: document.getElementById('midFreqText'),
+                masteredText: document.getElementById('masteredText'),
+                cameraPreview: document.getElementById('cameraPreview'),
+                captureBtn: document.getElementById('captureBtn'),
+                stopCameraBtn: document.getElementById('stopCameraBtn'),
+                ocrLangSelect: document.getElementById('ocrLangSelect'),
+                ocrResult: document.getElementById('ocrResult'),
+                ocrListName: document.getElementById('ocrListName'),
+                ocrListCategory: document.getElementById('ocrListCategory'),
+                ocrSaveBtn: document.getElementById('ocrSaveBtn'),
+                editListName: document.getElementById('editListName'),
+                editListCategory: document.getElementById('editListCategory'),
+                editListContent: document.getElementById('editListContent'),
+                saveEditBtn: document.getElementById('saveEditBtn'),
+                deleteListBtn: document.getElementById('deleteListBtn'),
+                newListBtn: document.getElementById('newListBtn'),
+                newListModal: document.getElementById('newListModal'),
+                modalListName: document.getElementById('modalListName'),
+                modalListCategory: document.getElementById('modalListCategory'),
+                modalListContent: document.getElementById('modalListContent'),
+                modalConfirmBtn: document.getElementById('modalConfirmBtn'),
+                englishModeSelector: document.getElementById('englishModeSelector'),
+                speakEnglish: document.getElementById('speakEnglish'),
+                speakChinese: document.getElementById('speakChinese'),
+                speakBoth: document.getElementById('speakBoth'),
+                multiSelectBtn: document.getElementById('multiSelectBtn'),
+                selectedListsHint: document.getElementById('selectedListsHint'),
+                selectedCount: document.getElementById('selectedCount'),
+                showContent: document.getElementById('showContent')
+            };
+        }
+
+        // 加载当前用户数据
+        function loadCurrentUserData() {
+            // 更新用户的最后活跃时间
+            const currentUser = appData.users.find(user => user.id === appData.currentUserId);
+            if (currentUser) {
+                currentUser.lastActive = new Date().toISOString();
+                saveUsersToLocalStorage();
+            }
+        }
+
+        // 保存用户数据到本地存储
+        function saveUsersToLocalStorage() {
+            localStorage.setItem('dictationUsers', JSON.stringify(appData.users));
+            localStorage.setItem('currentUserId', appData.currentUserId.toString());
+        }
+
+        // 更新当前用户显示
+        function updateCurrentUserDisplay() {
+            const currentUser = appData.users.find(user => user.id === appData.currentUserId);
+            if (!currentUser) return;
+
+            // 获取用户数据统计
+            const lists = appData.getLists();
+            const errorWords = appData.getErrorWords();
+            
+            // 更新显示
+            elements.currentUserInfo.textContent = `当前用户：${currentUser.name}`;
+            elements.currentUserAvatar.textContent = currentUser.name.charAt(0);
+            elements.currentUserAvatar.style.background = `linear-gradient(135deg, ${currentUser.avatarColor}, ${adjustColor(currentUser.avatarColor, 20)})`;
+            elements.currentUserName.textContent = currentUser.name;
+            elements.currentUserStats.textContent = `共有${lists.length}个列表，${errorWords.length}个错误记录`;
+            
+            // 更新编辑用户表单
+            if (elements.editUserName) {
+                elements.editUserName.value = currentUser.name;
+                elements.editUserNotes.value = currentUser.notes || '';
+            }
+        }
+
+        // 颜色调整辅助函数
+        function adjustColor(color, amount) {
+            let usePound = false;
+            if (color[0] === "#") {
+                color = color.slice(1);
+                usePound = true;
+            }
+            const num = parseInt(color, 16);
+            let r = (num >> 16) + amount;
+            if (r > 255) r = 255;
+            else if (r < 0) r = 0;
+            let b = ((num >> 8) & 0x00FF) + amount;
+            if (b > 255) b = 255;
+            else if (b < 0) b = 0;
+            let g = (num & 0x0000FF) + amount;
+            if (g > 255) g = 255;
+            else if (g < 0) g = 0;
+            return (usePound ? "#" : "") + (g | (b << 8) | (r << 16)).toString(16).padStart(6, '0');
+        }
+
+        // 渲染用户列表
+        function renderUserLists() {
+            if (!elements.userLists) return;
+            
+            elements.userLists.innerHTML = '';
+            if (appData.users.length === 0) {
+                elements.userLists.innerHTML = '<div class="p-3 text-muted text-center">暂无用户，请添加</div>';
+                return;
+            }
+
+            appData.users.forEach(user => {
+                const userItem = document.createElement('div');
+                userItem.className = `user-list-item ${user.id === appData.currentUserId ? 'active' : ''}`;
+                userItem.dataset.id = user.id;
+                
+                // 获取用户数据统计
+                const oldUserId = appData.currentUserId;
+                appData.currentUserId = user.id; // 临时切换以获取数据
+                const lists = appData.getLists();
+                const errorWords = appData.getErrorWords();
+                appData.currentUserId = oldUserId; // 恢复原用户
+                
+                userItem.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <div class="user-avatar" style="background: linear-gradient(135deg, ${user.avatarColor}, ${adjustColor(user.avatarColor, 20)})">
+                            ${user.name.charAt(0)}
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <strong>${user.name}</strong>
+                                <small class="text-muted">${new Date(user.lastActive).toLocaleDateString()}</small>
+                            </div>
+                            <div class="text-muted small">
+                                ${lists.length}个列表 · ${errorWords.length}个错词
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                userItem.addEventListener('click', () => switchUser(user.id));
+                elements.userLists.appendChild(userItem);
+            });
+            
+            // 渲染切换用户列表
+            renderSwitchUserList();
+        }
+
+        // 渲染切换用户列表
+        function renderSwitchUserList() {
+            if (!elements.switchUserList) return;
+            
+            elements.switchUserList.innerHTML = '';
+            appData.users.forEach(user => {
+                const userItem = document.createElement('a');
+                userItem.href = '#';
+                userItem.className = `list-group-item list-group-item-action ${user.id === appData.currentUserId ? 'active' : ''}`;
+                userItem.dataset.id = user.id;
+                
+                userItem.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <div class="user-avatar" style="background: linear-gradient(135deg, ${user.avatarColor}, ${adjustColor(user.avatarColor, 20)})">
+                            ${user.name.charAt(0)}
+                        </div>
+                        <div class="ms-3 flex-grow-1">
+                            <div class="fw-bold">${user.name}</div>
+                            <small class="text-muted">${user.notes || '暂无备注'}</small>
+                        </div>
+                        ${user.id === appData.currentUserId ? '<span class="badge badge-user">当前用户</span>' : ''}
+                    </div>
+                `;
+                
+                userItem.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    switchUser(user.id);
+                    const modal = bootstrap.Modal.getInstance(elements.switchUserModal);
+                    if (modal) modal.hide();
+                });
+                
+                elements.switchUserList.appendChild(userItem);
+            });
+        }
+
+        // 切换用户
+        function switchUser(userId) {
+            // 保存当前用户数据
+            saveUserData();
+            
+            // 切换到新用户
+            appData.currentUserId = userId;
+            saveUsersToLocalStorage();
+            loadCurrentUserData();
+            updateCurrentUserDisplay();
+            renderUserLists();
+            renderDictationLists();
+            renderErrorWords();
+            calculateErrorFrequency();
+            resetDictation();
+            
+            // 显示成功消息
+            const user = appData.users.find(u => u.id === userId);
+            showNotification(`已切换到用户：${user.name}`, 'success');
+        }
+
+        // 创建新用户
+        function createNewUser() {
+            const name = elements.newUserName.value.trim();
+            const notes = elements.newUserNotes.value.trim();
+            
+            if (!name) {
+                showNotification('请输入用户名', 'warning');
+                return;
+            }
+            
+            // 检查用户名是否已存在
+            if (appData.users.some(user => user.name.toLowerCase() === name.toLowerCase())) {
+                showNotification('用户名已存在，请使用其他名称', 'warning');
+                return;
+            }
+            
+            // 生成随机颜色
+            const colors = ['#17a2b8', '#28a745', '#dc3545', '#ffc107', '#6f42c1', '#fd7e14', '#e83e8c'];
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+            
+            // 创建新用户
+            const newId = Math.max(...appData.users.map(user => user.id), 0) + 1;
+            const newUser = {
+                id: newId,
+                name,
+                notes,
+                avatarColor: randomColor,
+                createdAt: new Date().toISOString(),
+                lastActive: new Date().toISOString()
+            };
+            
+            appData.users.push(newUser);
+            saveUsersToLocalStorage();
+            
+            // 清空表单
+            elements.newUserName.value = '';
+            elements.newUserNotes.value = '';
+            
+            // 更新显示
+            renderUserLists();
+            renderSwitchUserList();
+            
+            showNotification(`用户"${name}"创建成功`, 'success');
+        }
+
+        // 更新当前用户信息
+        function updateCurrentUser() {
+            const currentUser = appData.users.find(user => user.id === appData.currentUserId);
+            if (!currentUser) return;
+            
+            const newName = elements.editUserName.value.trim();
+            const newNotes = elements.editUserNotes.value.trim();
+            
+            if (!newName) {
+                showNotification('请输入用户名', 'warning');
+                return;
+            }
+            
+            // 检查用户名是否已被其他用户使用
+            const nameExists = appData.users.some(user => 
+                user.id !== appData.currentUserId && user.name.toLowerCase() === newName.toLowerCase()
+            );
+            
+            if (nameExists) {
+                showNotification('用户名已被其他用户使用，请使用其他名称', 'warning');
+                return;
+            }
+            
+            currentUser.name = newName;
+            currentUser.notes = newNotes;
+            currentUser.lastActive = new Date().toISOString();
+            saveUsersToLocalStorage();
+            
+            // 更新显示
+            updateCurrentUserDisplay();
+            renderUserLists();
+            renderSwitchUserList();
+            
+            showNotification('用户信息更新成功', 'success');
+        }
+
+        // 删除当前用户
+        function deleteCurrentUser() {
+            if (appData.users.length <= 1) {
+                showNotification('不能删除最后一个用户', 'warning');
+                return;
+            }
+            
+            const currentUser = appData.users.find(user => user.id === appData.currentUserId);
+            if (!currentUser) return;
+            
+            if (!confirm(`确定要删除用户"${currentUser.name}"吗？此操作将永久删除该用户的所有数据，且不可恢复。`)) {
+                return;
+            }
+            
+            // 删除用户
+            appData.users = appData.users.filter(user => user.id !== appData.currentUserId);
+            
+            // 删除用户数据
+            localStorage.removeItem(appData.getUserDataKey('lists'));
+            localStorage.removeItem(appData.getUserDataKey('errorWords'));
+            
+            // 切换到第一个可用用户
+            appData.currentUserId = appData.users[0].id;
+            saveUsersToLocalStorage();
+            
+            // 重新加载数据
+            loadCurrentUserData();
+            updateCurrentUserDisplay();
+            renderUserLists();
+            renderDictationLists();
+            renderErrorWords();
+            calculateErrorFrequency();
+            resetDictation();
+            
+            showNotification(`用户"${currentUser.name}"已删除`, 'success');
+        }
+
+        // 保存用户数据
+        function saveUserData() {
+            // 这里可以保存当前用户的临时数据
+            // 目前数据已经实时保存到localStorage
+        }
+
+        // 显示通知
+        function showNotification(message, type = 'info') {
+            // 创建通知元素
+            const notification = document.createElement('div');
+            notification.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+            notification.style.cssText = `
+                top: 20px;
+                right: 20px;
+                z-index: 9999;
+                min-width: 300px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            `;
+            
+            notification.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            `;
+            
+            // 添加到页面
+            document.body.appendChild(notification);
+            
+            // 自动移除
+            setTimeout(() => {
+                if (notification.parentNode) {
+                    notification.parentNode.removeChild(notification);
+                }
+            }, 3000);
+        }
+
+        // 渲染听写列表
+        function renderDictationLists() {
+            if (!elements.dictationLists) return;
+            
+            elements.dictationLists.innerHTML = '';
+            const lists = appData.getLists();
+            
+            if (lists.length === 0) {
+                elements.dictationLists.innerHTML = '<div class="p-3 text-muted text-center">暂无听写列表，请新建</div>';
+                return;
+            }
+
+            lists.forEach(list => {
+                const listItem = document.createElement('div');
+                let className = 'dictation-list-item';
+                if (appData.isMultiSelectMode && appData.selectedListIds.includes(list.id)) {
+                    className += ' multiselect';
+                } else if (!appData.isMultiSelectMode && appData.currentListId === list.id) {
+                    className += ' active';
+                }
+                
+                listItem.className = className;
+                listItem.dataset.id = list.id;
+                listItem.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="status-indicator bg-success"></span>
+                            <strong>${list.name}</strong>
+                        </div>
+                        <span class="badge badge-category badge-${list.category}">${list.category === 'chinese' ? '语文' : list.category === 'english' ? '英语' : '自定义'}</span>
+                    </div>
+                    <div class="text-muted small mt-1">共${list.words.length}个词语</div>
+                `;
+                
+                listItem.addEventListener('click', () => {
+                    if (appData.isMultiSelectMode) {
+                        toggleMultiSelect(list.id);
+                    } else {
+                        selectList(list.id);
+                    }
+                });
+                
+                elements.dictationLists.appendChild(listItem);
+            });
+            
+            updateMultiSelectHint();
+        }
+
+        // 选择单个听写列表
+        function selectList(listId) {
+            appData.currentListId = listId;
+            const currentList = getCurrentList();
+            if (!currentList) return;
+
+            elements.currentListName.textContent = currentList.name;
+            elements.englishModeSelector.style.display = currentList.category === 'english' ? 'block' : 'none';
+            
+            elements.currentWordDisplay.textContent = `已选择：${currentList.name}（共${currentList.words.length}个词语）`;
+            updateProgress();
+            elements.editListName.value = currentList.name;
+            elements.editListCategory.value = currentList.category;
+            elements.editListContent.value = currentList.words.join(' ');
+            resetDictation();
+            renderDictationLists();
+        }
+
+        // 获取当前列表
+        function getCurrentList() {
+            if (appData.isMultiSelectMode) return null;
+            const lists = appData.getLists();
+            return lists.find(list => list.id === appData.currentListId);
+        }
+
+        // 渲染错题本
+        function renderErrorWords() {
+            if (!elements.errorWords) return;
+            
+            elements.errorWords.innerHTML = '';
+            const errorWords = appData.getErrorWords();
+            
+            if (errorWords.length === 0) {
+                elements.errorWords.innerHTML = '<span class="text-muted">暂无错误记录</span>';
+                return;
+            }
+
+            const sortedErrors = [...errorWords].sort((a, b) => b.count - a.count);
+            sortedErrors.forEach(error => {
+                const errorWord = document.createElement('span');
+                errorWord.className = 'error-word';
+                errorWord.textContent = `${error.word} `;
+                errorWord.title = `错误${error.count}次，共尝试${error.totalAttempt}次`;
+                const categorySpan = document.createElement('small');
+                categorySpan.className = 'text-muted';
+                categorySpan.textContent = `(${error.category === 'chinese' ? '语文' : '英语'})`;
+                errorWord.appendChild(categorySpan);
+                elements.errorWords.appendChild(errorWord);
+            });
+        }
+
+        // 保存数据到本地存储
+        function saveToLocalStorage() {
+            appData.setLists(appData.getLists());
+            appData.setErrorWords(appData.getErrorWords());
+        }
+
+        // 计算错误频率
+        function calculateErrorFrequency() {
+            const errorWords = appData.getErrorWords();
+            
+            if (errorWords.length === 0) {
+                if (elements.highFreqProgress) {
+                    elements.highFreqProgress.style.width = '0%';
+                    elements.midFreqProgress.style.width = '0%';
+                    elements.masteredProgress.style.width = '100%';
+                    elements.highFreqText.textContent = '0%';
+                    elements.midFreqText.textContent = '0%';
+                    elements.masteredText.textContent = '100%';
+                }
+                return;
+            }
+
+            errorWords.forEach(word => {
+                word.errorRate = (word.count / word.totalAttempt) * 100;
+            });
+
+            const highFreq = errorWords.filter(word => word.errorRate >= 50).length;
+            const midFreq = errorWords.filter(word => word.errorRate >= 20 && word.errorRate < 50).length;
+            const mastered = errorWords.filter(word => word.errorRate < 20).length;
+            const total = highFreq + midFreq + mastered;
+
+            const highPercent = Math.round((highFreq / total) * 100);
+            const midPercent = Math.round((midFreq / total) * 100);
+            const masteredPercent = Math.round((mastered / total) * 100);
+
+            if (elements.highFreqProgress) {
+                elements.highFreqProgress.style.width = `${highPercent}%`;
+                elements.midFreqProgress.style.width = `${midPercent}%`;
+                elements.masteredProgress.style.width = `${masteredPercent}%`;
+                elements.highFreqText.textContent = `${highPercent}%`;
+                elements.midFreqText.textContent = `${midPercent}%`;
+                elements.masteredText.textContent = `${masteredPercent}%`;
+            }
+        }
+
+        // 新建列表
+        function createNewList() {
+            const name = elements.modalListName.value.trim();
+            const category = elements.modalListCategory.value;
+            const content = elements.modalListContent.value.trim();
+            if (!name) {
+                showNotification('列表名称不能为空', 'warning');
+                return;
+            }
+
+            const words = content.split(/\n+/).map(line => line.trim()).filter(line => line.length > 0);
+            const lists = appData.getLists();
+            const newId = Math.max(...lists.map(list => list.id), 0) + 1;
+            lists.push({
+                id: newId,
+                name,
+                category,
+                words
+            });
+            
+            appData.setLists(lists);
+            const modal = bootstrap.Modal.getInstance(elements.newListModal);
+            if (modal) modal.hide();
+            
+            renderDictationLists();
+            
+            if (!appData.isMultiSelectMode) {
+                selectList(newId);
+            }
+            
+            elements.modalListName.value = '';
+            elements.modalListContent.value = '';
+            
+            showNotification(`列表"${name}"创建成功`, 'success');
+        }
+
+        // 保存编辑的列表
+        function saveEditedList() {
+            if (appData.isMultiSelectMode) {
+                showNotification('多选模式下无法编辑列表，请先退出多选模式', 'warning');
+                return;
+            }
+            
+            const currentList = getCurrentList();
+            if (!currentList) {
+                showNotification('请先选择要编辑的列表', 'warning');
+                return;
+            }
+
+            const name = elements.editListName.value.trim();
+            const category = elements.editListCategory.value;
+            const content = elements.editListContent.value.trim();
+            if (!name) {
+                showNotification('列表名称不能为空', 'warning');
+                return;
+            }
+
+            const words = content.split(/\n+/).map(line => line.trim()).filter(line => line.length > 0);
+            const lists = appData.getLists();
+            const listIndex = lists.findIndex(list => list.id === currentList.id);
+            if (listIndex !== -1) {
+                lists[listIndex].name = name;
+                lists[listIndex].category = category;
+                lists[listIndex].words = words;
+                appData.setLists(lists);
+            }
+            
+            renderDictationLists();
+            selectList(currentList.id);
+            showNotification('列表修改已保存', 'success');
+        }
+
+        // 删除当前列表
+        function deleteCurrentList() {
+            if (appData.isMultiSelectMode) {
+                showNotification('多选模式下无法删除列表，请先退出多选模式', 'warning');
+                return;
+            }
+            
+            const currentList = getCurrentList();
+            if (!currentList) {
+                showNotification('请先选择要删除的列表', 'warning');
+                return;
+            }
+
+            if (!confirm(`确定要删除列表【${currentList.name}】吗？此操作不可撤销`)) return;
+            
+            const lists = appData.getLists();
+            appData.setLists(lists.filter(list => list.id !== currentList.id));
+            appData.currentListId = null;
+            
+            renderDictationLists();
+            resetDictation();
+            elements.currentListName.textContent = '未选择列表';
+            elements.editListName.value = '';
+            elements.editListCategory.value = 'chinese';
+            elements.editListContent.value = '';
+            elements.englishModeSelector.style.display = 'none';
+            
+            showNotification('列表已成功删除', 'success');
+        }
+
+        // 语速调节
+        function updateSpeed() {
+            appData.speechRate = parseFloat(elements.speedControl.value);
+            let speedText = '正常';
+            if (appData.speechRate < 0.8) speedText = '慢速';
+            else if (appData.speechRate > 1.2) speedText = '快速';
+            elements.speedValue.textContent = speedText;
+        }
+
+        // 间隔时间调节
+        function updateInterval() {
+            appData.intervalTime = parseFloat(elements.intervalControl.value);
+            elements.intervalValue.textContent = `${appData.intervalTime} 秒`;
+        }
+
+        // 重复次数调节
+        function updateRepeat() {
+            appData.repeatTimes = parseInt(elements.repeatControl.value);
+            elements.repeatValue.textContent = `${appData.repeatTimes} 次`;
+        }
+
+        // 更新英语播报模式
+        function updateEnglishSpeakMode() {
+            const selectedMode = document.querySelector('input[name="englishSpeakMode"]:checked')?.value || 'english';
+            appData.englishSpeakMode = selectedMode;
+        }
+
+        // 更新显示内容状态
+        function updateShowContent() {
+            appData.showContent = elements.showContent.checked;
+            if (appData.showContent) {
+                elements.currentWordDisplay.classList.remove('hidden');
+            } else {
+                elements.currentWordDisplay.classList.add('hidden');
+            }
+        }
+
+        // 更新播报进度
+        function updateProgress() {
+            let totalWords = 0;
+            let currentIndex = 0;
+            
+            if (appData.isMultiSelectMode) {
+                totalWords = appData.mergedWords.length;
+                currentIndex = appData.currentGlobalIndex;
+            } else {
+                const currentList = getCurrentList();
+                if (currentList) {
+                    totalWords = currentList.words.length;
+                    currentIndex = appData.currentIndex;
+                }
+            }
+            
+            const progress = totalWords > 0 ? (currentIndex / totalWords) * 100 : 0;
+            elements.dictationProgress.style.width = `${progress}%`;
+            elements.progressText.textContent = `${currentIndex + 1}/${totalWords} 词语`;
+        }
+
+        // 切换多选模式
+        function toggleMultiSelectMode() {
+            appData.isMultiSelectMode = !appData.isMultiSelectMode;
+            
+            // 更新按钮文本和样式
+            if (appData.isMultiSelectMode) {
+                elements.multiSelectBtn.innerHTML = '<i class="fas fa-times"></i> 退出多选';
+                elements.multiSelectBtn.classList.remove('btn-outline-success');
+                elements.multiSelectBtn.classList.add('btn-success');
+                // 清空单选项
+                appData.currentListId = null;
+                elements.currentListName.textContent = '未选择列表';
+                elements.englishModeSelector.style.display = 'none';
+            } else {
+                elements.multiSelectBtn.innerHTML = '<i class="fas fa-check-double"></i> 多选模式';
+                elements.multiSelectBtn.classList.remove('btn-success');
+                elements.multiSelectBtn.classList.add('btn-outline-success');
+                // 清空多选项
+                appData.selectedListIds = [];
+                appData.mergedWords = [];
+            }
+            
+            renderDictationLists();
+            resetDictation();
+        }
+
+        // 切换列表多选状态
+        function toggleMultiSelect(listId) {
+            const index = appData.selectedListIds.indexOf(listId);
+            if (index > -1) {
+                appData.selectedListIds.splice(index, 1);
+            } else {
+                appData.selectedListIds.push(listId);
+            }
+            
+            // 合并选中列表的词语
+            mergeSelectedLists();
+            renderDictationLists();
+            updateProgress();
+            
+            // 更新当前列表名称显示
+            if (appData.selectedListIds.length > 0) {
+                elements.currentListName.textContent = `已选${appData.selectedListIds.length}个列表`;
+            } else {
+                elements.currentListName.textContent = '未选择列表';
+            }
+        }
+
+        // 合并选中列表的词语
+        function mergeSelectedLists() {
+            appData.mergedWords = [];
+            const lists = appData.getLists();
+            
+            appData.selectedListIds.forEach(listId => {
+                const list = lists.find(item => item.id === listId);
+                if (list) {
+                    appData.mergedWords = appData.mergedWords.concat(list.words);
+                }
+            });
+            
+            // 重置全局索引
+            appData.currentGlobalIndex = 0;
+        }
+
+        // 更新多选提示
+        function updateMultiSelectHint() {
+            if (appData.isMultiSelectMode) {
+                elements.selectedListsHint.classList.remove('d-none');
+                elements.selectedCount.textContent = appData.selectedListIds.length;
+            } else {
+                elements.selectedListsHint.classList.add('d-none');
+            }
+        }
+
+        // 开始播报
+        function startDictation() {
+            let wordsToPlay = [];
+            
+            // 检查播放数据源
+            if (appData.isMultiSelectMode) {
+                if (appData.selectedListIds.length === 0 || appData.mergedWords.length === 0) {
+                    showNotification('请选择至少一个包含词语的听写列表', 'warning');
+                    return;
+                }
+                wordsToPlay = appData.mergedWords;
+            } else {
+                const currentList = getCurrentList();
+                if (!currentList || currentList.words.length === 0) {
+                    showNotification('请选择包含词语的听写列表', 'warning');
+                    return;
+                }
+                wordsToPlay = currentList.words;
+            }
+
+            appData.isPlaying = true;
+            appData.currentRepeatCount = 0;
+            appData.isProcessing = false;
+            isSpeakingSecondPart = false;
+            updateButtonStates();
+            elements.playStatus.className = 'status-indicator status-recording';
+            elements.statusText.textContent = '播报中...';
+            
+            speakCurrentWord();
+        }
+
+        // 核心：双语播报逻辑
+        function speakCurrentWord() {
+            // 1. 状态校验
+            if (!appData.isPlaying || appData.isProcessing) return;
+            
+            // 2. 获取当前要播放的词语
+            let currentWord = '';
+            let currentListCategory = 'chinese';
+            let totalWords = 0;
+            
+            if (appData.isMultiSelectMode) {
+                // 多选模式
+                totalWords = appData.mergedWords.length;
+                if (appData.currentGlobalIndex >= totalWords) {
+                    finishDictation();
+                    return;
+                }
+                currentWord = appData.mergedWords[appData.currentGlobalIndex];
+                
+                // 尝试获取当前词语所属列表的分类（简化处理：判断是否包含空格来识别英语单词）
+                currentListCategory = currentWord.includes(' ') ? 'english' : 'chinese';
+            } else {
+                // 单选模式
+                const currentList = getCurrentList();
+                if (!currentList || appData.currentIndex >= currentList.words.length) {
+                    finishDictation();
+                    return;
+                }
+                totalWords = currentList.words.length;
+                currentWord = currentList.words[appData.currentIndex];
+                currentListCategory = currentList.category;
+            }
+
+            // 3. 标记为处理中
+            appData.isProcessing = true;
+
+            // 4. 更新显示内容（如果开启显示）
+            if (appData.showContent) {
+                elements.currentWordDisplay.textContent = currentWord;
+            }
+            
+            // 5. 停止之前的语音
+            if (synth.speaking) synth.cancel();
+
+            // 6. 处理不同类型的播报
+            let speakContent = currentWord;
+            let speakLang = currentListCategory === 'english' ? 'en-US' : 'zh-CN';
+            
+            // 英语列表特殊处理
+            if (currentListCategory === 'english') {
+                const [englishWord, chineseMeaning = ''] = currentWord.split(' ');
+                
+                // 根据选择的模式确定播报内容
+                if (appData.englishSpeakMode === 'english' && englishWord) {
+                    speakContent = englishWord;
+                    speakLang = 'en-US';
+                } else if (appData.englishSpeakMode === 'chinese' && chineseMeaning) {
+                    speakContent = chineseMeaning;
+                    speakLang = 'zh-CN';
+                } else if (appData.englishSpeakMode === 'both' && englishWord && chineseMeaning) {
+                    // 先读英文，读完后自动读中文
+                    if (!isSpeakingSecondPart) {
+                        speakContent = englishWord;
+                        speakLang = 'en-US';
+                    } else {
+                        speakContent = chineseMeaning;
+                        speakLang = 'zh-CN';
+                    }
+                }
+            }
+            
+            // 7. 创建新语音
+            currentUtterance = new SpeechSynthesisUtterance(speakContent);
+            currentUtterance.rate = appData.speechRate;
+            currentUtterance.lang = speakLang;
+            
+            currentUtterance.onend = () => {
+                // 双语播报的第二部分
+                if (currentListCategory === 'english' && appData.englishSpeakMode === 'both' && !isSpeakingSecondPart) {
+                    isSpeakingSecondPart = true;
+                    setTimeout(() => {
+                        appData.isProcessing = false;
+                        speakCurrentWord();
+                    }, appData.intervalTime * 300); // 中英文之间短间隔
+                    return;
+                }
+                
+                // 重置双语状态
+                isSpeakingSecondPart = false;
+                
+                // 8. 播放结束，更新重复次数
+                appData.currentRepeatCount++;
+                
+                // 9. 判断是否继续重复当前词
+                if (appData.currentRepeatCount < appData.repeatTimes) {
+                    setTimeout(() => {
+                        appData.isProcessing = false;
+                        speakCurrentWord();
+                    }, appData.intervalTime * 500);
+                } else {
+                    // 10. 重复次数达标，判断是否连续播报
+                    appData.currentRepeatCount = 0;
+                    if (appData.continuousMode) {
+                        // 自动切换下一个词
+                        if (appData.isMultiSelectMode) {
+                            appData.currentGlobalIndex++;
+                        } else {
+                            appData.currentIndex++;
+                        }
+                        updateProgress();
+                        setTimeout(() => {
+                            appData.isProcessing = false;
+                            speakCurrentWord();
+                        }, appData.intervalTime * 1000);
+                    } else {
+                        // 手动模式，停止
+                        appData.isPlaying = false;
+                        appData.isProcessing = false;
+                        updateButtonStates();
+                        elements.statusText.textContent = '等待手动操作';
+                        elements.playStatus.className = 'status-indicator bg-success';
+                    }
+                }
+            };
+
+            // 11. 开始播放
+            synth.speak(currentUtterance);
+        }
+
+        // 下一个词语
+        function nextWord() {
+            if (appData.isMultiSelectMode) {
+                if (appData.mergedWords.length === 0) return;
+                appData.currentRepeatCount = 0;
+                isSpeakingSecondPart = false;
+                if (appData.currentGlobalIndex < appData.mergedWords.length - 1) {
+                    appData.currentGlobalIndex++;
+                    appData.isPlaying = true;
+                    appData.isProcessing = false;
+                    updateButtonStates();
+                    updateProgress();
+                    elements.statusText.textContent = '播报中...';
+                    elements.playStatus.className = 'status-indicator status-recording';
+                    speakCurrentWord();
+                } else {
+                    finishDictation();
+                }
+            } else {
+                const currentList = getCurrentList();
+                if (!currentList) return;
+                appData.currentRepeatCount = 0;
+                isSpeakingSecondPart = false;
+                if (appData.currentIndex < currentList.words.length - 1) {
+                    appData.currentIndex++;
+                    appData.isPlaying = true;
+                    appData.isProcessing = false;
+                    updateButtonStates();
+                    updateProgress();
+                    elements.statusText.textContent = '播报中...';
+                    elements.playStatus.className = 'status-indicator status-recording';
+                    speakCurrentWord();
+                } else {
+                    finishDictation();
+                }
+            }
+        }
+
+        // 重复当前词语
+        function repeatCurrentWord() {
+            if (appData.isMultiSelectMode) {
+                if (appData.mergedWords.length === 0) return;
+            } else if (!getCurrentList()) {
+                return;
+            }
+            
+            appData.isPlaying = true;
+            appData.currentRepeatCount = 0;
+            isSpeakingSecondPart = false;
+            appData.isProcessing = false;
+            updateButtonStates();
+            elements.statusText.textContent = '重复播报中...';
+            elements.playStatus.className = 'status-indicator status-recording';
+            speakCurrentWord();
+        }
+
+        // 暂停播报
+        function pauseDictation() {
+            appData.isPlaying = false;
+            appData.isProcessing = false;
+            isSpeakingSecondPart = false;
+            if (synth.speaking) synth.pause();
+            updateButtonStates();
+            elements.playStatus.className = 'status-indicator bg-warning';
+            elements.statusText.textContent = '已暂停';
+        }
+
+        // 完成播报
+        function finishDictation() {
+            appData.isPlaying = false;
+            appData.isProcessing = false;
+            isSpeakingSecondPart = false;
+            updateButtonStates();
+            elements.playStatus.className = 'status-indicator bg-success';
+            elements.statusText.textContent = '播报完成';
+            
+            if (appData.showContent) {
+                if (appData.isMultiSelectMode) {
+                    elements.currentWordDisplay.textContent = `播报完成！共${appData.mergedWords.length}个词语`;
+                } else {
+                    elements.currentWordDisplay.textContent = `播报完成！共${getCurrentList()?.words.length || 0}个词语`;
+                }
+            }
+        }
+
+        // 重置播报
+        function resetDictation() {
+            appData.isPlaying = false;
+            appData.currentIndex = 0;
+            appData.currentGlobalIndex = 0;
+            appData.currentRepeatCount = 0;
+            appData.isProcessing = false;
+            isSpeakingSecondPart = false;
+            if (synth.speaking) synth.cancel();
+            updateButtonStates();
+            updateProgress();
+            elements.playStatus.className = 'status-indicator bg-success';
+            elements.statusText.textContent = '准备就绪';
+            
+            if (appData.showContent) {
+                if (appData.isMultiSelectMode) {
+                    elements.currentWordDisplay.textContent = appData.selectedListIds.length > 0 
+                        ? `已选择${appData.selectedListIds.length}个列表（共${appData.mergedWords.length}个词语）` 
+                        : '请选择听写列表并点击开始';
+                } else {
+                    const currentList = getCurrentList();
+                    elements.currentWordDisplay.textContent = currentList 
+                        ? `已选择：${currentList.name}（共${currentList.words.length}个词语）` 
+                        : '请选择听写列表并点击开始';
+                }
+            }
+        }
+
+        // 更新按钮状态
+        function updateButtonStates() {
+            const hasSelectedList = appData.isMultiSelectMode 
+                ? appData.selectedListIds.length > 0 
+                : !!getCurrentList();
+                
+            elements.startBtn.disabled = appData.isPlaying || !hasSelectedList;
+            elements.pauseBtn.disabled = !appData.isPlaying;
+            elements.repeatBtn.disabled = !hasSelectedList || appData.isPlaying;
+            elements.nextBtn.disabled = !hasSelectedList || appData.isPlaying;
+            elements.resetBtn.disabled = false;
+        }
+
+        // 初始化摄像头
+        function initCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('您的浏览器不支持摄像头功能');
+                elements.captureBtn.disabled = true;
+                return;
+            }
+
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(stream => {
+                    elements.cameraPreview.srcObject = stream;
+                })
+                .catch(err => {
+                    console.error('摄像头初始化失败', err);
+                    alert('无法访问摄像头，请检查权限设置');
+                });
+        }
+
+        // 拍照识别
+        function captureImage() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = elements.cameraPreview.videoWidth;
+            canvas.height = elements.cameraPreview.videoHeight;
+            ctx.drawImage(elements.cameraPreview, 0, 0, canvas.width, canvas.height);
+            const imgData = canvas.toDataURL('image/jpeg');
+
+            // 获取选择的识别语言
+            const lang = elements.ocrLangSelect.value;
+            elements.ocrResult.textContent = '识别中...';
+
+            Tesseract.recognize(
+                imgData,
+                lang,
+                { logger: m => console.log(m) }
+            ).then(({ data: { text } }) => {
+                // 清理识别结果中的换行和多余空格
+                const cleanedText = text.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+                elements.ocrResult.textContent = cleanedText;
+                elements.ocrSaveBtn.disabled = !cleanedText;
+                // 自动填充列表名称
+                if (!elements.ocrListName.value) {
+                    const category = elements.ocrListCategory.value;
+                    elements.ocrListName.value = `${category === 'chinese' ? '语文' : '英语'}听写_${new Date().getTime().toString().slice(-6)}`;
+                }
+            }).catch(err => {
+                console.error('识别失败', err);
+                elements.ocrResult.textContent = '识别失败，请重试';
+            });
+        }
+
+        // 保存拍照识别结果为列表
+        function saveOcrList() {
+            const name = elements.ocrListName.value.trim();
+            const text = elements.ocrResult.textContent.trim();
+            const category = elements.ocrListCategory.value;
+            if (!name || !text) return;
+
+            const words = text.split(/\s+/).filter(word => word.length > 0);
+            const lists = appData.getLists();
+            const newId = Math.max(...lists.map(list => list.id), 0) + 1;
+            lists.push({
+                id: newId,
+                name,
+                category,
+                words
+            });
+            appData.setLists(lists);
+            renderDictationLists();
+            elements.ocrSaveBtn.disabled = true;
+            elements.ocrResult.textContent = '已保存为听写列表！';
+            showNotification(`成功创建列表：${name}（共${words.length}个词语）`, 'success');
+        }
+
+        // 绑定事件
+        function bindEvents() {
+            // 用户管理事件
+            elements.manageUsersBtn.addEventListener('click', () => {
+                const modal = new bootstrap.Modal(elements.userManagementModal);
+                modal.show();
+            });
+            
+            elements.switchUserBtn.addEventListener('click', () => {
+                const modal = new bootstrap.Modal(elements.switchUserModal);
+                modal.show();
+            });
+            
+            elements.addUserBtn.addEventListener('click', () => {
+                elements.userListCard.classList.toggle('d-none');
+            });
+            
+            elements.createUserBtn.addEventListener('click', createNewUser);
+            elements.updateUserBtn.addEventListener('click', updateCurrentUser);
+            elements.deleteUserBtn.addEventListener('click', deleteCurrentUser);
+            
+            // 原有事件绑定
+            elements.speedControl.addEventListener('input', updateSpeed);
+            elements.intervalControl.addEventListener('input', updateInterval);
+            elements.repeatControl.addEventListener('input', updateRepeat);
+            elements.continuousMode.addEventListener('change', () => {
+                appData.continuousMode = elements.continuousMode.checked;
+                updateButtonStates();
+            });
+            elements.showContent.addEventListener('change', updateShowContent);
+            elements.speakEnglish.addEventListener('change', updateEnglishSpeakMode);
+            elements.speakChinese.addEventListener('change', updateEnglishSpeakMode);
+            elements.speakBoth.addEventListener('change', updateEnglishSpeakMode);
+            elements.multiSelectBtn.addEventListener('click', toggleMultiSelectMode);
+            elements.startBtn.addEventListener('click', startDictation);
+            elements.pauseBtn.addEventListener('click', pauseDictation);
+            elements.repeatBtn.addEventListener('click', repeatCurrentWord);
+            elements.nextBtn.addEventListener('click', nextWord);
+            elements.resetBtn.addEventListener('click', resetDictation);
+            elements.captureBtn.addEventListener('click', captureImage);
+            elements.stopCameraBtn.addEventListener('click', () => {
+                const stream = elements.cameraPreview.srcObject;
+                if (stream) stream.getTracks().forEach(track => track.stop());
+                elements.cameraPreview.srcObject = null;
+                elements.captureBtn.disabled = true;
+            });
+            elements.ocrSaveBtn.addEventListener('click', saveOcrList);
+            elements.saveEditBtn.addEventListener('click', saveEditedList);
+            elements.deleteListBtn.addEventListener('click', deleteCurrentList);
+            elements.newListBtn.addEventListener('click', () => {
+                const modal = new bootstrap.Modal(elements.newListModal);
+                modal.show();
+            });
+            elements.modalConfirmBtn.addEventListener('click', createNewList);
+        }
+
+        // 启动应用
+        window.onload = init;
+        
+        // 防止页面关闭时丢失数据
+        window.addEventListener('beforeunload', saveUserData);
+        
+        // 添加PWA支持提示
+        if ('serviceWorker' in navigator && window.location.hostname !== 'localhost') {
+            window.addEventListener('load', () => {
+                // 提示用户可添加到主屏幕
+                setTimeout(() => {
+                    if (window.matchMedia('(display-mode: browser)').matches) {
+                        showNotification('提示：可将此页面添加到手机主屏幕以获得更好体验', 'info');
+                    }
+                }, 5000);
+            });
+        }
+    </script>
+</body>
+</html>
